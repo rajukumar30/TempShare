@@ -8,10 +8,17 @@ export interface CleanupResult {
   messageEvents: Array<{ roomCode: string; messageId: string }>;
 }
 
-export async function runCleanup(): Promise<CleanupResult> {
+async function loadCleanupDeps() {
   const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
   const { deleteStorageObject } = await import("@/services/file.service");
   const { deleteRoomById } = await import("@/services/room.service");
+  return { getSupabaseAdmin, deleteStorageObject, deleteRoomById };
+}
+
+/** Removes expired files/messages from DB and storage. Safe to call on room loads. */
+export async function purgeExpiredContent(): Promise<CleanupResult> {
+  const { getSupabaseAdmin, deleteStorageObject, deleteRoomById } =
+    await loadCleanupDeps();
 
   const supabase = getSupabaseAdmin();
   const now = new Date().toISOString();
@@ -127,4 +134,8 @@ export async function runCleanup(): Promise<CleanupResult> {
   }
 
   return result;
+}
+
+export async function runCleanup(): Promise<CleanupResult> {
+  return purgeExpiredContent();
 }

@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { purgeExpiredContent } from "@/services/cleanup.service";
 import { generateRoomCode } from "@/utils/room-code";
 import type { Room, RoomData, FileRecord, Message } from "@/types";
 
@@ -40,6 +41,8 @@ export async function getRoomByCode(code: string): Promise<Room | null> {
 }
 
 export async function getRoomData(code: string): Promise<RoomData | null> {
+  await purgeExpiredContent();
+
   const room = await getRoomByCode(code);
   if (!room) return null;
 

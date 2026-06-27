@@ -1,5 +1,5 @@
-import { addMinutes } from "date-fns";
-import { EXPIRY_MINUTES, STORAGE_BUCKET } from "@/constants";
+import { addHours } from "date-fns";
+import { EXPIRY_HOURS, STORAGE_BUCKET } from "@/constants";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { FileRecord } from "@/types";
 import type { Room } from "@/types";
@@ -74,7 +74,7 @@ export async function confirmUpload(
   }
 
   const now = new Date();
-  const expiresAt = addMinutes(now, EXPIRY_MINUTES);
+  const expiresAt = addHours(now, EXPIRY_HOURS);
 
   const { data: file, error: updateError } = await supabase
     .from("files")

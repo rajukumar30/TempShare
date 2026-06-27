@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatCountdown } from "@/utils/format";
+import { formatCountdown, isCountdownLow } from "@/utils/format";
 import { cn } from "@/utils/cn";
 
 interface CountdownBadgeProps {
@@ -30,7 +30,7 @@ export function CountdownBadge({
     return () => clearInterval(interval);
   }, [expiresAt, onExpire]);
 
-  const isLow = timeLeft !== "00:00" && parseInt(timeLeft.split(":")[0] ?? "0") < 2;
+  const isLow = isCountdownLow(timeLeft);
 
   return (
     <span

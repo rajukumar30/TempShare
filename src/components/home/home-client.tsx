@@ -1,17 +1,49 @@
 "use client";
 
-import { useActionState } from "react";
-import { ArrowRight } from "lucide-react";
-import { createRoomAction, joinRoomAction } from "@/app/actions/room.actions";
+import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { joinRoomAction } from "@/app/actions/room.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { APP_NAME, APP_TAGLINE } from "@/constants";
+import { APP_NAME, APP_TAGLINE, EXPIRY_LABEL } from "@/constants";
 
 export function HomeClient() {
+  const router = useRouter();
+  const [createPending, setCreatePending] = useState(false);
   const [joinState, joinFormAction, joinPending] = useActionState(
     joinRoomAction,
     null
   );
+
+  async function handleCreateRoom() {
+    if (createPending) return;
+
+    setCreatePending(true);
+    try {
+      const response = await fetch("/api/rooms", { method: "POST" });
+
+      if (response.status === 429) {
+        toast.error("Too many rooms created. Please try again later.");
+        setCreatePending(false);
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Failed to create room");
+      }
+
+      const { room } = (await response.json()) as {
+        room: { room_code: string };
+      };
+
+      router.push(`/room/${room.room_code}`);
+    } catch {
+      toast.error("Could not create room. Please try again.");
+      setCreatePending(false);
+    }
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center px-4 py-16 sm:px-6">
@@ -23,12 +55,26 @@ export function HomeClient() {
       </div>
 
       <div className="mt-12 w-full space-y-8">
-        <form action={createRoomAction}>
-          <Button type="submit" size="lg" className="w-full">
-            Create Room
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        </form>
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          disabled={createPending}
+          onClick={handleCreateRoom}
+          aria-busy={createPending}
+        >
+          {createPending ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Creating room…
+            </>
+          ) : (
+            <>
+              Create Room
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </Button>
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
@@ -70,14 +116,35 @@ export function HomeClient() {
             className="w-full"
             disabled={joinPending}
           >
-            {joinPending ? "Joining..." : "Join"}
+            {joinPending ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Joining…
+              </>
+            ) : (
+              "Join"
+            )}
           </Button>
         </form>
       </div>
 
       <p className="mt-12 text-center text-sm text-muted-foreground">
-        No login required. Files and text expire 10 minutes after upload.
+        No login required. Files and text are removed from our database after{" "}
+        {EXPIRY_LABEL}.
       </p>
+
+      <section
+        className="mt-10 w-full text-left text-sm leading-relaxed text-muted-foreground"
+        aria-label="About TempShare"
+      >
+        <h2 className="sr-only">Free online document sharing</h2>
+        <p>
+          TempShare is a free document share online tool for quick file and text
+          transfers. Share PDFs, images, and notes with a room code — no sign-up,
+          no email, and no app install. Perfect when you need a free doc share
+          link that works on any device.
+        </p>
+      </section>
     </main>
   );
 }

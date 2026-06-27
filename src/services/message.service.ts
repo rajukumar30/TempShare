@@ -1,5 +1,5 @@
-import { addMinutes } from "date-fns";
-import { EXPIRY_MINUTES } from "@/constants";
+import { addHours } from "date-fns";
+import { EXPIRY_HOURS } from "@/constants";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Message } from "@/types";
 import type { Room } from "@/types";
@@ -10,7 +10,7 @@ export async function createMessage(
 ): Promise<Message> {
   const supabase = getSupabaseAdmin();
   const now = new Date();
-  const expiresAt = addMinutes(now, EXPIRY_MINUTES);
+  const expiresAt = addHours(now, EXPIRY_HOURS);
 
   const { data, error } = await supabase
     .from("messages")

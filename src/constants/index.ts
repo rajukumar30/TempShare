@@ -1,11 +1,14 @@
 export const APP_NAME = "TempShare";
-export const APP_TAGLINE = "Share files and text instantly. No login required.";
+export const APP_TAGLINE =
+  "Free document share online — upload and share files instantly. No login required.";
 
 export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_CHARSET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const ROOM_CODE_REGEX = /^[A-HJ-NP-Z2-9]{6}$/;
 
-export const EXPIRY_MINUTES = 10;
+export const EXPIRY_HOURS = 24;
+export const EXPIRY_MINUTES = EXPIRY_HOURS * 60;
+export const EXPIRY_LABEL = "24 hours";
 export const MAX_FILE_SIZE = 200 * 1024 * 1024; // 200 MB
 export const MAX_MESSAGE_LENGTH = 10000;
 

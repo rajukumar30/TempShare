@@ -16,9 +16,28 @@ export function formatCountdown(expiresAt: string | Date): string {
   if (diff <= 0) return "00:00";
 
   const duration = intervalToDuration({ start: now, end: target });
+  const totalHours = (duration.days ?? 0) * 24 + (duration.hours ?? 0);
   const minutes = String(duration.minutes ?? 0).padStart(2, "0");
   const seconds = String(duration.seconds ?? 0).padStart(2, "0");
+
+  if (totalHours > 0) {
+    return `${String(totalHours).padStart(2, "0")}:${minutes}:${seconds}`;
+  }
+
   return `${minutes}:${seconds}`;
+}
+
+export function isCountdownLow(timeLeft: string): boolean {
+  if (timeLeft === "00:00") return false;
+
+  const parts = timeLeft.split(":").map(Number);
+  if (parts.length === 3) {
+    const [hours = 0, minutes = 0, seconds = 0] = parts;
+    return hours * 3600 + minutes * 60 + seconds < 2 * 3600;
+  }
+
+  const [minutes = 0, seconds = 0] = parts;
+  return minutes * 60 + seconds < 120;
 }
 
 export function formatRelativeTime(date: string | Date): string {

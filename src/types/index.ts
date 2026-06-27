@@ -13,6 +13,7 @@ export interface FileRecord {
   mime_type: string;
   uploaded_at: string | null;
   expires_at: string | null;
+  purge_at: string | null;
 }
 
 export interface Message {
@@ -21,6 +22,7 @@ export interface Message {
   content: string;
   created_at: string;
   expires_at: string;
+  purge_at: string | null;
 }
 
 export interface RoomData {

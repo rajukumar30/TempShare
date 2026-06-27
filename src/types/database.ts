@@ -29,6 +29,7 @@ export interface Database {
           mime_type: string;
           uploaded_at: string | null;
           expires_at: string | null;
+          purge_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -40,6 +41,7 @@ export interface Database {
           mime_type: string;
           uploaded_at?: string | null;
           expires_at?: string | null;
+          purge_at?: string | null;
           created_at?: string;
         };
         Update: {
@@ -51,6 +53,7 @@ export interface Database {
           mime_type?: string;
           uploaded_at?: string | null;
           expires_at?: string | null;
+          purge_at?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -62,6 +65,7 @@ export interface Database {
           content: string;
           created_at: string;
           expires_at: string;
+          purge_at: string | null;
         };
         Insert: {
           id?: string;
@@ -69,6 +73,7 @@ export interface Database {
           content: string;
           created_at?: string;
           expires_at: string;
+          purge_at?: string | null;
         };
         Update: {
           id?: string;
@@ -76,6 +81,7 @@ export interface Database {
           content?: string;
           created_at?: string;
           expires_at?: string;
+          purge_at?: string | null;
         };
         Relationships: [];
       };

@@ -6,9 +6,13 @@ export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_CHARSET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const ROOM_CODE_REGEX = /^[A-HJ-NP-Z2-9]{6}$/;
 
-export const EXPIRY_HOURS = 24;
-export const EXPIRY_MINUTES = EXPIRY_HOURS * 60;
-export const EXPIRY_LABEL = "24 hours";
+/** When users can no longer see or download content. */
+export const USER_EXPIRY_MINUTES = 10;
+export const EXPIRY_LABEL = "10 minutes";
+
+/** When content is removed from the database and storage. */
+export const DB_RETENTION_HOURS = 24;
+export const DB_RETENTION_LABEL = "24 hours";
 export const MAX_FILE_SIZE = 200 * 1024 * 1024; // 200 MB
 export const MAX_MESSAGE_LENGTH = 10000;
 

@@ -129,8 +129,7 @@ export function HomeClient() {
       </div>
 
       <p className="mt-12 text-center text-sm text-muted-foreground">
-        No login required. Files and text are removed from our database after{" "}
-        {EXPIRY_LABEL}.
+        No login required. Files and text expire after {EXPIRY_LABEL}.
       </p>
 
       <section

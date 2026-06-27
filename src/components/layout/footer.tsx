@@ -5,8 +5,8 @@ export function Footer() {
     <footer className="mt-auto border-t border-border/60 py-8">
       <div className="mx-auto max-w-6xl px-4 text-center text-sm text-muted-foreground sm:px-6">
         <p>
-          {APP_NAME} — Share files and text instantly. Everything is removed
-          from our database after {EXPIRY_LABEL}.
+          {APP_NAME} — Share files and text instantly. Content expires after{" "}
+          {EXPIRY_LABEL}.
         </p>
       </div>
     </footer>

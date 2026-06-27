@@ -1,5 +1,5 @@
-import { addHours } from "date-fns";
-import { EXPIRY_HOURS } from "@/constants";
+import { addHours, addMinutes } from "date-fns";
+import { DB_RETENTION_HOURS, USER_EXPIRY_MINUTES } from "@/constants";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Message } from "@/types";
 import type { Room } from "@/types";
@@ -10,7 +10,8 @@ export async function createMessage(
 ): Promise<Message> {
   const supabase = getSupabaseAdmin();
   const now = new Date();
-  const expiresAt = addHours(now, EXPIRY_HOURS);
+  const expiresAt = addMinutes(now, USER_EXPIRY_MINUTES);
+  const purgeAt = addHours(now, DB_RETENTION_HOURS);
 
   const { data, error } = await supabase
     .from("messages")
@@ -18,6 +19,7 @@ export async function createMessage(
       room_id: room.id,
       content,
       expires_at: expiresAt.toISOString(),
+      purge_at: purgeAt.toISOString(),
     })
     .select("*")
     .single();

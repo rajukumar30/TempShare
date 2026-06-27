@@ -1,3 +1,4 @@
+import { DB_RETENTION_HOURS } from "@/constants";
 import type { FileRecord, Message } from "@/types";
 
 export interface CleanupResult {
@@ -15,13 +16,20 @@ async function loadCleanupDeps() {
   return { getSupabaseAdmin, deleteStorageObject, deleteRoomById };
 }
 
-/** Removes expired files/messages from DB and storage. Safe to call on room loads. */
+function retentionCutoffIso(): string {
+  return new Date(
+    Date.now() - DB_RETENTION_HOURS * 60 * 60 * 1000
+  ).toISOString();
+}
+
+/** Removes content from DB/storage after the retention window (24h). User expiry is separate. */
 export async function purgeExpiredContent(): Promise<CleanupResult> {
   const { getSupabaseAdmin, deleteStorageObject, deleteRoomById } =
     await loadCleanupDeps();
 
   const supabase = getSupabaseAdmin();
   const now = new Date().toISOString();
+  const retentionCutoff = retentionCutoffIso();
   const staleCutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
 
   const result: CleanupResult = {
@@ -32,13 +40,14 @@ export async function purgeExpiredContent(): Promise<CleanupResult> {
     messageEvents: [],
   };
 
-  const { data: expiredByTime, error: expiredError } = await supabase
+  const { data: purgeReadyFiles, error: purgeFilesError } = await supabase
     .from("files")
     .select("*, rooms(room_code)")
-    .not("expires_at", "is", null)
-    .lte("expires_at", now);
+    .or(
+      `purge_at.lte.${now},and(purge_at.is.null,created_at.lte.${retentionCutoff})`
+    );
 
-  if (expiredError) throw new Error(expiredError.message);
+  if (purgeFilesError) throw new Error(purgeFilesError.message);
 
   const { data: staleUploads, error: staleError } = await supabase
     .from("files")
@@ -49,7 +58,7 @@ export async function purgeExpiredContent(): Promise<CleanupResult> {
   if (staleError) throw new Error(staleError.message);
 
   const filesToDelete = [
-    ...((expiredByTime ?? []) as Array<
+    ...((purgeReadyFiles ?? []) as Array<
       FileRecord & { rooms: { room_code: string } | null }
     >),
     ...((staleUploads ?? []) as Array<
@@ -79,14 +88,16 @@ export async function purgeExpiredContent(): Promise<CleanupResult> {
     }
   }
 
-  const { data: expiredMessages, error: messagesError } = await supabase
+  const { data: purgeReadyMessages, error: messagesError } = await supabase
     .from("messages")
     .select("*, rooms(room_code)")
-    .lte("expires_at", now);
+    .or(
+      `purge_at.lte.${now},and(purge_at.is.null,created_at.lte.${retentionCutoff})`
+    );
 
   if (messagesError) throw new Error(messagesError.message);
 
-  for (const message of (expiredMessages ?? []) as Array<
+  for (const message of (purgeReadyMessages ?? []) as Array<
     Message & { rooms: { room_code: string } | null }
   >) {
     const { error } = await supabase
@@ -108,7 +119,7 @@ export async function purgeExpiredContent(): Promise<CleanupResult> {
   for (const file of filesToDelete) {
     affectedRoomIds.add(file.room_id);
   }
-  for (const message of expiredMessages ?? []) {
+  for (const message of purgeReadyMessages ?? []) {
     affectedRoomIds.add((message as Message).room_id);
   }
 
@@ -116,14 +127,12 @@ export async function purgeExpiredContent(): Promise<CleanupResult> {
     const { count: fileCount } = await supabase
       .from("files")
       .select("id", { count: "exact", head: true })
-      .eq("room_id", roomId)
-      .or(`expires_at.is.null,expires_at.gt.${now}`);
+      .eq("room_id", roomId);
 
     const { count: messageCount } = await supabase
       .from("messages")
       .select("id", { count: "exact", head: true })
-      .eq("room_id", roomId)
-      .gt("expires_at", now);
+      .eq("room_id", roomId);
 
     if ((fileCount ?? 0) === 0 && (messageCount ?? 0) === 0) {
       const roomCode = await deleteRoomById(roomId);

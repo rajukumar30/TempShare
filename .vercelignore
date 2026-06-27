@@ -1,0 +1,6 @@
+socket-server/
+../tempshare-socket/
+node_modules/
+.next/
+.env*
+!.env.example

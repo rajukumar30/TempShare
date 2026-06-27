@@ -1,0 +1,217 @@
+"use client";
+
+import { useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
+import { useRoom } from "@/hooks/useRoom";
+import { useSocket } from "@/hooks/useSocket";
+import { RoomHeader } from "@/components/room/room-header";
+import { FileList } from "@/components/room/file-list";
+import { TextShare } from "@/components/room/text-share";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/sonner";
+import type { FileRecord, Message } from "@/types";
+
+const UploadBox = dynamic(
+  () =>
+    import("@/components/room/upload-box").then((mod) => mod.UploadBox),
+  {
+    loading: () => <Skeleton className="h-48 w-full" />,
+    ssr: false,
+  }
+);
+
+interface RoomClientProps {
+  roomCode: string;
+}
+
+export function RoomClient({ roomCode }: RoomClientProps) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data, isLoading, refetch } = useRoom(roomCode);
+
+  const invalidateRoom = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["room", roomCode] });
+  }, [queryClient, roomCode]);
+
+  const handleFileAdded = useCallback(
+    (payload: Record<string, unknown>) => {
+      const file = payload.file as FileRecord | undefined;
+      if (file) {
+        queryClient.setQueryData(
+          ["room", roomCode],
+          (old: typeof data) => {
+            if (!old) return old;
+            return {
+              ...old,
+              files: [file, ...old.files.filter((f) => f.id !== file.id)],
+            };
+          }
+        );
+      } else {
+        invalidateRoom();
+      }
+    },
+    [queryClient, roomCode, invalidateRoom]
+  );
+
+  const handleFileDeleted = useCallback(
+    (payload: Record<string, unknown>) => {
+      const fileId = payload.fileId as string;
+      queryClient.setQueryData(
+        ["room", roomCode],
+        (old: typeof data) => {
+          if (!old) return old;
+          return {
+            ...old,
+            files: old.files.filter((f) => f.id !== fileId),
+          };
+        }
+      );
+    },
+    [queryClient, roomCode]
+  );
+
+  const handleMessageAdded = useCallback(
+    (payload: Record<string, unknown>) => {
+      const message = payload.message as Message | undefined;
+      if (message) {
+        queryClient.setQueryData(
+          ["room", roomCode],
+          (old: typeof data) => {
+            if (!old) return old;
+            return {
+              ...old,
+              messages: [
+                message,
+                ...old.messages.filter((m) => m.id !== message.id),
+              ],
+            };
+          }
+        );
+      } else {
+        invalidateRoom();
+      }
+    },
+    [queryClient, roomCode, invalidateRoom]
+  );
+
+  const handleMessageDeleted = useCallback(
+    (payload: Record<string, unknown>) => {
+      const messageId = payload.messageId as string;
+      queryClient.setQueryData(
+        ["room", roomCode],
+        (old: typeof data) => {
+          if (!old) return old;
+          return {
+            ...old,
+            messages: old.messages.filter((m) => m.id !== messageId),
+          };
+        }
+      );
+    },
+    [queryClient, roomCode]
+  );
+
+  const handleRoomDeleted = useCallback(() => {
+    toast.info("Room has been deleted");
+    router.push("/");
+  }, [router]);
+
+  const { connected, presence } = useSocket({
+    roomCode,
+    onFileAdded: handleFileAdded,
+    onFileDeleted: handleFileDeleted,
+    onMessageAdded: handleMessageAdded,
+    onMessageDeleted: handleMessageDeleted,
+    onRoomDeleted: handleRoomDeleted,
+  });
+
+  const handleFileExpire = useCallback(
+    (fileId: string) => {
+      queryClient.setQueryData(
+        ["room", roomCode],
+        (old: typeof data) => {
+          if (!old) return old;
+          return {
+            ...old,
+            files: old.files.filter((f) => f.id !== fileId),
+          };
+        }
+      );
+      refetch();
+    },
+    [queryClient, roomCode, refetch]
+  );
+
+  const handleMessageExpire = useCallback(
+    (messageId: string) => {
+      queryClient.setQueryData(
+        ["room", roomCode],
+        (old: typeof data) => {
+          if (!old) return old;
+          return {
+            ...old,
+            messages: old.messages.filter((m) => m.id !== messageId),
+          };
+        }
+      );
+      refetch();
+    },
+    [queryClient, roomCode, refetch]
+  );
+
+  if (isLoading) {
+    return (
+      <div className="space-y-8">
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-48 w-full" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    );
+  }
+
+  if (!data) return null;
+
+  return (
+    <div className="space-y-10">
+      <RoomHeader
+        roomCode={roomCode}
+        presence={presence}
+        connected={connected}
+      />
+
+      <section aria-labelledby="upload-heading">
+        <h2 id="upload-heading" className="mb-4 text-lg font-semibold">
+          Upload Files
+        </h2>
+        <UploadBox roomCode={roomCode} onUploadComplete={invalidateRoom} />
+      </section>
+
+      <section aria-labelledby="files-heading">
+        <h2 id="files-heading" className="mb-4 text-lg font-semibold">
+          Shared Files
+        </h2>
+        <FileList
+          files={data.files}
+          roomCode={roomCode}
+          onFileExpire={handleFileExpire}
+          onFileDelete={invalidateRoom}
+        />
+      </section>
+
+      <section aria-labelledby="text-heading">
+        <h2 id="text-heading" className="mb-4 text-lg font-semibold">
+          Shared Text
+        </h2>
+        <TextShare
+          roomCode={roomCode}
+          messages={data.messages}
+          onMessageAdded={invalidateRoom}
+          onMessageExpire={handleMessageExpire}
+        />
+      </section>
+    </div>
+  );
+}

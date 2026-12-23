@@ -11,12 +11,8 @@ import { FileList } from "@/components/room/file-list";
 import { TextShare } from "@/components/room/text-share";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/sonner";
-import {
-  deriveKeyFromRoomCode,
-  extractKeyFromInput,
-  importRoomKey,
-} from "@/lib/crypto/e2ee";
-import { loadRoomKey, saveRoomKey } from "@/lib/crypto/key-storage";
+import { deriveKeyFromRoomCode } from "@/lib/crypto/e2ee";
+import { clearRoomKey } from "@/lib/crypto/key-storage";
 import type { FileRecord, Message } from "@/types";
 
 const UploadBox = dynamic(
@@ -37,45 +33,29 @@ export function RoomClient({ roomCode }: RoomClientProps) {
   const queryClient = useQueryClient();
   const { data, isLoading, refetch } = useRoom(roomCode);
 
-  const [keyString, setKeyString] = useState<string | null>(null);
   const [encryptionKey, setEncryptionKey] = useState<CryptoKey | null>(null);
 
   useEffect(() => {
     let active = true;
 
-    async function resolveRoomKey(explicitKey: string | null) {
-      if (explicitKey) {
-        try {
-          const imported = await importRoomKey(explicitKey);
-          if (!active) return;
-          saveRoomKey(roomCode, explicitKey);
-          setKeyString(explicitKey);
-          setEncryptionKey(imported);
-          return;
-        } catch {
-          // Fall back to room-code-derived key if URL key is malformed
-        }
-      }
+    // Clear any stale random #key=... left from the earlier link-key version so
+    // sender and receiver always derive the exact same key from roomCode.
+    clearRoomKey(roomCode);
+    if (typeof window !== "undefined" && window.location.hash.includes("key=")) {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
 
-      const derived = await deriveKeyFromRoomCode(roomCode);
+    deriveKeyFromRoomCode(roomCode).then((derived) => {
       if (!active) return;
-      setKeyString(null);
       setEncryptionKey(derived);
-    }
+    });
 
-    void resolveRoomKey(loadRoomKey(roomCode));
-
-    function handleHashChange() {
-      const fromHash = extractKeyFromInput(window.location.hash);
-      if (fromHash) {
-        void resolveRoomKey(fromHash);
-      }
-    }
-
-    window.addEventListener("hashchange", handleHashChange);
     return () => {
       active = false;
-      window.removeEventListener("hashchange", handleHashChange);
     };
   }, [roomCode]);
 
@@ -226,7 +206,7 @@ export function RoomClient({ roomCode }: RoomClientProps) {
     <div className="space-y-10">
       <RoomHeader
         roomCode={roomCode}
-        keyString={keyString}
+        keyString={null}
         presence={presence}
         connected={connected}
       />

@@ -16,6 +16,15 @@ export function saveRoomKey(roomCode: string, keyString: string): void {
   }
 }
 
+export function clearRoomKey(roomCode: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(getStorageKey(roomCode));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function loadRoomKey(roomCode: string): string | null {
   if (typeof window === "undefined") return null;
 

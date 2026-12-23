@@ -14,7 +14,18 @@ export const EXPIRY_LABEL = "10 minutes";
 export const DB_RETENTION_HOURS = 24;
 export const DB_RETENTION_LABEL = "24 hours";
 export const MAX_FILE_SIZE = 200 * 1024 * 1024; // 200 MB
+/** Extra headroom for TSE1 header + per-chunk AES-256-GCM authentication tags. */
+export const MAX_ENCRYPTED_FILE_SIZE = MAX_FILE_SIZE + 64 * 1024;
 export const MAX_MESSAGE_LENGTH = 10000;
+/** Base64url AES-256-GCM envelope size ceiling for encrypted messages (supports 4-byte UTF-8). */
+export const MAX_ENCRYPTED_MESSAGE_LENGTH = 60000;
+/** Max encrypted filename metadata envelope length (supports long UTF-8 filenames). */
+export const MAX_ENCRYPTED_METADATA_LENGTH = 2048;
+/** Max original file size to auto-download & decrypt for inline preview (25 MB). */
+export const MAX_AUTO_PREVIEW_SIZE = 25 * 1024 * 1024;
+
+export const ENCRYPTED_STORAGE_MIME = "application/octet-stream";
+export const ENCRYPTED_STORAGE_FILENAME = "blob.enc";
 
 export const STORAGE_BUCKET = "temp-share-files";
 
@@ -48,6 +59,7 @@ export const ALLOWED_MIME_TYPES = [
   "audio/ogg",
   "audio/webm",
   "audio/mp4",
+  "application/octet-stream",
 ] as const;
 
 export const PREVIEWABLE_MIME_PREFIXES = {

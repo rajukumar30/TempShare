@@ -2,11 +2,16 @@
 
 import { useCallback, useState } from "react";
 import { useDropzone } from "react-dropzone";
-import { Upload, X, RotateCcw } from "lucide-react";
-import { ALLOWED_MIME_TYPES, MAX_FILE_SIZE } from "@/constants";
+import { Lock, RotateCcw, Upload, X } from "lucide-react";
+import {
+  ALLOWED_MIME_TYPES,
+  ENCRYPTED_STORAGE_MIME,
+  MAX_FILE_SIZE,
+} from "@/constants";
 import { Button } from "@/components/ui/button";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { toast } from "@/components/ui/sonner";
+import { encryptFile, encryptFileMetadata } from "@/lib/crypto/e2ee";
 import { cn } from "@/utils/cn";
 import { formatFileSize } from "@/utils/format";
 
@@ -14,17 +19,29 @@ interface UploadItem {
   id: string;
   file: File;
   progress: number;
-  status: "pending" | "uploading" | "confirming" | "done" | "error" | "cancelled";
+  status:
+    | "pending"
+    | "encrypting"
+    | "uploading"
+    | "confirming"
+    | "done"
+    | "error"
+    | "cancelled";
   error?: string;
   abortController?: AbortController;
 }
 
 interface UploadBoxProps {
   roomCode: string;
+  encryptionKey: CryptoKey;
   onUploadComplete: () => void;
 }
 
-export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
+export function UploadBox({
+  roomCode,
+  encryptionKey,
+  onUploadComplete,
+}: UploadBoxProps) {
   const [uploads, setUploads] = useState<UploadItem[]>([]);
 
   const uploadFile = useCallback(
@@ -35,19 +52,50 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
       setUploads((prev) =>
         prev.map((u) =>
           u.id === item.id
-            ? { ...u, status: "uploading", abortController, progress: 0 }
+            ? { ...u, status: "encrypting", abortController, progress: 0 }
             : u
         )
       );
 
       try {
+        const originalMime = file.type || "application/octet-stream";
+        const [encryptedMeta, encryptedBlob] = await Promise.all([
+          encryptFileMetadata(
+            {
+              name: file.name,
+              type: originalMime,
+              size: file.size,
+            },
+            encryptionKey
+          ),
+          encryptFile(file, encryptionKey, (pct) => {
+            setUploads((prev) =>
+              prev.map((u) =>
+                u.id === item.id
+                  ? { ...u, progress: Math.round(pct * 0.25) }
+                  : u
+              )
+            );
+          }),
+        ]);
+
+        if (abortController.signal.aborted) {
+          throw new Error("Cancelled");
+        }
+
+        setUploads((prev) =>
+          prev.map((u) =>
+            u.id === item.id ? { ...u, status: "uploading", progress: 25 } : u
+          )
+        );
+
         const urlRes = await fetch(`/api/rooms/${roomCode}/files/upload-url`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            filename: file.name,
-            size: file.size,
-            mimeType: file.type || "application/octet-stream",
+            filename: encryptedMeta,
+            size: encryptedBlob.size,
+            mimeType: ENCRYPTED_STORAGE_MIME,
           }),
           signal: abortController.signal,
         });
@@ -65,7 +113,7 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
 
           xhr.upload.addEventListener("progress", (e) => {
             if (e.lengthComputable) {
-              const progress = Math.round((e.loaded / e.total) * 90);
+              const progress = 25 + Math.round((e.loaded / e.total) * 65);
               setUploads((prev) =>
                 prev.map((u) => (u.id === item.id ? { ...u, progress } : u))
               );
@@ -80,9 +128,9 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
           xhr.addEventListener("abort", () => reject(new Error("Cancelled")));
 
           xhr.open("PUT", signedUrl);
-          xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+          xhr.setRequestHeader("Content-Type", ENCRYPTED_STORAGE_MIME);
           if (token) xhr.setRequestHeader("x-upsert", "true");
-          xhr.send(file);
+          xhr.send(encryptedBlob);
         });
 
         setUploads((prev) =>
@@ -111,14 +159,17 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
           )
         );
 
-        toast.success(`${file.name} uploaded`);
+        toast.success(`${file.name} uploaded securely`);
         onUploadComplete();
 
         setTimeout(() => {
           setUploads((prev) => prev.filter((u) => u.id !== item.id));
         }, 2000);
       } catch (error) {
-        if (error instanceof Error && error.message === "Cancelled") {
+        if (
+          error instanceof Error &&
+          (error.message === "Cancelled" || error.name === "AbortError")
+        ) {
           setUploads((prev) =>
             prev.map((u) =>
               u.id === item.id ? { ...u, status: "cancelled" } : u
@@ -137,7 +188,7 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
         toast.error(message);
       }
     },
-    [roomCode, onUploadComplete]
+    [roomCode, encryptionKey, onUploadComplete]
   );
 
   const onDrop = useCallback(
@@ -170,7 +221,7 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
         };
 
         setUploads((prev) => [...prev, item]);
-        uploadFile(item);
+        void uploadFile(item);
       }
     },
     [uploadFile]
@@ -197,7 +248,7 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
         u.id === id ? { ...u, status: "pending", error: undefined, progress: 0 } : u
       )
     );
-    uploadFile(item);
+    void uploadFile(item);
   }
 
   return (
@@ -214,8 +265,9 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
         <p className="text-center font-medium">
           {isDragActive ? "Drop files here" : "Drag & drop files here"}
         </p>
-        <p className="mt-1 text-center text-sm text-muted-foreground">
-          or click to browse · up to 200 MB each
+        <p className="mt-1 flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground">
+          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+          Encrypted locally with AES-256-GCM before upload · up to 200 MB each
         </p>
       </div>
 
@@ -231,6 +283,9 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
                   <p className="truncate text-sm font-medium">{item.file.name}</p>
                   <p className="text-xs text-muted-foreground">
                     {formatFileSize(item.file.size)}
+                    {item.status === "encrypting" && " · Encrypting in browser…"}
+                    {item.status === "uploading" && " · Uploading encrypted blob…"}
+                    {item.status === "confirming" && " · Finalizing…"}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -244,7 +299,8 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
                       <RotateCcw className="h-4 w-4" />
                     </Button>
                   )}
-                  {(item.status === "uploading" ||
+                  {(item.status === "encrypting" ||
+                    item.status === "uploading" ||
                     item.status === "confirming" ||
                     item.status === "pending") && (
                     <Button
@@ -258,7 +314,9 @@ export function UploadBox({ roomCode, onUploadComplete }: UploadBoxProps) {
                   )}
                 </div>
               </div>
-              {(item.status === "uploading" || item.status === "confirming") && (
+              {(item.status === "encrypting" ||
+                item.status === "uploading" ||
+                item.status === "confirming") && (
                 <ProgressBar value={item.progress} className="mt-3" />
               )}
               {item.status === "error" && (

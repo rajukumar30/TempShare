@@ -9,6 +9,7 @@ interface QRCodeModalProps {
   onClose: () => void;
   url: string;
   roomCode: string;
+  encrypted?: boolean;
 }
 
 export function QRCodeModal({
@@ -16,6 +17,7 @@ export function QRCodeModal({
   onClose,
   url,
   roomCode,
+  encrypted = false,
 }: QRCodeModalProps) {
   if (!open) return null;
 
@@ -51,6 +53,12 @@ export function QRCodeModal({
         <div className="mt-6 flex justify-center rounded-xl bg-white p-4">
           <QRCodeSVG value={url} size={200} level="M" />
         </div>
+        {encrypted && (
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            Includes the zero-knowledge decryption key in the URL fragment — it
+            is never sent to the server.
+          </p>
+        )}
       </div>
     </div>
   );

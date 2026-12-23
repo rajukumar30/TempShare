@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { Lock } from "lucide-react";
 import { TextCard } from "@/components/room/text-card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { MAX_MESSAGE_LENGTH } from "@/constants";
+import { encryptString } from "@/lib/crypto/e2ee";
 import type { Message } from "@/types";
 
 interface TextShareProps {
   roomCode: string;
+  encryptionKey: CryptoKey;
   messages: Message[];
   onMessageAdded: () => void;
   onMessageExpire?: (messageId: string) => void;
@@ -17,6 +20,7 @@ interface TextShareProps {
 
 export function TextShare({
   roomCode,
+  encryptionKey,
   messages,
   onMessageAdded,
   onMessageExpire,
@@ -26,14 +30,17 @@ export function TextShare({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!content.trim()) return;
+    const trimmed = content.trim();
+    if (!trimmed) return;
 
     setSubmitting(true);
     try {
+      const encryptedContent = await encryptString(trimmed, encryptionKey);
+
       const res = await fetch(`/api/rooms/${roomCode}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: content.trim() }),
+        body: JSON.stringify({ content: encryptedContent }),
       });
 
       if (!res.ok) {
@@ -42,7 +49,7 @@ export function TextShare({
       }
 
       setContent("");
-      toast.success("Text shared");
+      toast.success("Encrypted text shared");
       onMessageAdded();
     } catch (error) {
       toast.error(
@@ -59,16 +66,17 @@ export function TextShare({
         <Textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          placeholder="Share a WiFi password, meeting link, code snippet, or notes..."
+          placeholder="Share a WiFi password, meeting link, code snippet, or notes (encrypted locally)..."
           maxLength={MAX_MESSAGE_LENGTH}
           aria-label="Text to share"
         />
         <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Lock className="h-3 w-3" aria-hidden="true" />
             {content.length}/{MAX_MESSAGE_LENGTH}
           </span>
           <Button type="submit" disabled={!content.trim() || submitting}>
-            {submitting ? "Sharing..." : "Share Text"}
+            {submitting ? "Encrypting & sharing..." : "Share Text"}
           </Button>
         </div>
       </form>
@@ -79,6 +87,7 @@ export function TextShare({
             <TextCard
               key={message.id}
               message={message}
+              encryptionKey={encryptionKey}
               onExpire={() => onMessageExpire?.(message.id)}
             />
           ))}

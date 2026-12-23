@@ -1,18 +1,34 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ALLOWED_MIME_TYPES, MAX_FILE_SIZE } from "@/constants";
+import {
+  ALLOWED_MIME_TYPES,
+  ENCRYPTED_STORAGE_MIME,
+  MAX_FILE_SIZE,
+} from "@/constants";
+import { encryptFile, encryptFileMetadata } from "@/lib/crypto/e2ee";
 import { toast } from "@/components/ui/sonner";
 
 export interface UploadState {
   id: string;
   file: File;
   progress: number;
-  status: "pending" | "uploading" | "confirming" | "done" | "error" | "cancelled";
+  status:
+    | "pending"
+    | "encrypting"
+    | "uploading"
+    | "confirming"
+    | "done"
+    | "error"
+    | "cancelled";
   error?: string;
 }
 
-export function useUpload(roomCode: string, onComplete?: () => void) {
+export function useUpload(
+  roomCode: string,
+  encryptionKey: CryptoKey,
+  onComplete?: () => void
+) {
   const [uploads, setUploads] = useState<UploadState[]>([]);
 
   const uploadFile = useCallback(
@@ -22,17 +38,36 @@ export function useUpload(roomCode: string, onComplete?: () => void) {
 
       setUploads((prev) => [
         ...prev,
-        { id, file, progress: 0, status: "uploading" },
+        { id, file, progress: 0, status: "encrypting" },
       ]);
 
       try {
+        const originalMime = file.type || "application/octet-stream";
+        const [encryptedMeta, encryptedBlob] = await Promise.all([
+          encryptFileMetadata(
+            {
+              name: file.name,
+              type: originalMime,
+              size: file.size,
+            },
+            encryptionKey
+          ),
+          encryptFile(file, encryptionKey),
+        ]);
+
+        setUploads((prev) =>
+          prev.map((u) =>
+            u.id === id ? { ...u, status: "uploading", progress: 25 } : u
+          )
+        );
+
         const urlRes = await fetch(`/api/rooms/${roomCode}/files/upload-url`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            filename: file.name,
-            size: file.size,
-            mimeType: file.type || "application/octet-stream",
+            filename: encryptedMeta,
+            size: encryptedBlob.size,
+            mimeType: ENCRYPTED_STORAGE_MIME,
           }),
           signal: abortController.signal,
         });
@@ -47,9 +82,9 @@ export function useUpload(roomCode: string, onComplete?: () => void) {
         await fetch(signedUrl, {
           method: "PUT",
           headers: {
-            "Content-Type": file.type || "application/octet-stream",
+            "Content-Type": ENCRYPTED_STORAGE_MIME,
           },
-          body: file,
+          body: encryptedBlob,
           signal: abortController.signal,
         });
 
@@ -76,7 +111,7 @@ export function useUpload(roomCode: string, onComplete?: () => void) {
         toast.error(message);
       }
     },
-    [roomCode, onComplete]
+    [roomCode, encryptionKey, onComplete]
   );
 
   const validateAndUpload = useCallback(
@@ -95,7 +130,7 @@ export function useUpload(roomCode: string, onComplete?: () => void) {
           toast.error("Unsupported file type", { description: file.name });
           continue;
         }
-        uploadFile(file);
+        void uploadFile(file);
       }
     },
     [uploadFile]

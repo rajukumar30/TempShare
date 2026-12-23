@@ -8,6 +8,8 @@ import { joinRoomAction } from "@/app/actions/room.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { APP_NAME, APP_TAGLINE, EXPIRY_LABEL } from "@/constants";
+import { generateRoomKeyString } from "@/lib/crypto/e2ee";
+import { saveRoomKey } from "@/lib/crypto/key-storage";
 
 export function HomeClient() {
   const router = useRouter();
@@ -38,7 +40,9 @@ export function HomeClient() {
         room: { room_code: string };
       };
 
-      router.push(`/room/${room.room_code}`);
+      const roomKey = generateRoomKeyString();
+      saveRoomKey(room.room_code, roomKey);
+      router.push(`/room/${room.room_code}#key=${encodeURIComponent(roomKey)}`);
     } catch {
       toast.error("Could not create room. Please try again.");
       setCreatePending(false);
@@ -129,7 +133,8 @@ export function HomeClient() {
       </div>
 
       <p className="mt-12 text-center text-sm text-muted-foreground">
-        No login required. Files and text expire after {EXPIRY_LABEL}.
+        No login required. End-to-end encrypted in your browser. Files and text
+        expire after {EXPIRY_LABEL}.
       </p>
 
       <section

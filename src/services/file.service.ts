@@ -1,6 +1,8 @@
 import { addHours, addMinutes } from "date-fns";
 import {
   DB_RETENTION_HOURS,
+  ENCRYPTED_STORAGE_FILENAME,
+  ENCRYPTED_STORAGE_MIME,
   STORAGE_BUCKET,
   USER_EXPIRY_MINUTES,
 } from "@/constants";
@@ -16,7 +18,10 @@ export async function createUploadUrl(
 ): Promise<{ file: FileRecord; signedUrl: string; token: string }> {
   const supabase = getSupabaseAdmin();
   const fileId = crypto.randomUUID();
-  const storagePath = `${room.id}/${fileId}/${filename}`;
+  const isEncrypted =
+    filename.startsWith("e2ee:v1:") || mimeType === ENCRYPTED_STORAGE_MIME;
+  const storageObjectName = isEncrypted ? ENCRYPTED_STORAGE_FILENAME : filename;
+  const storagePath = `${room.id}/${fileId}/${storageObjectName}`;
 
   const { data: file, error: insertError } = await supabase
     .from("files")
@@ -26,7 +31,7 @@ export async function createUploadUrl(
       filename,
       storage_path: storagePath,
       size,
-      mime_type: mimeType,
+      mime_type: isEncrypted ? ENCRYPTED_STORAGE_MIME : mimeType,
       uploaded_at: null,
       expires_at: null,
     })

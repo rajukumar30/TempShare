@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useRoom } from "@/hooks/useRoom";
 import { useSocket } from "@/hooks/useSocket";
 import { RoomHeader } from "@/components/room/room-header";
+import { KeyMissingCard } from "@/components/room/key-missing-card";
 import { FileList } from "@/components/room/file-list";
 import { TextShare } from "@/components/room/text-share";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/sonner";
+import { extractKeyFromInput, importRoomKey } from "@/lib/crypto/e2ee";
+import { loadRoomKey, saveRoomKey } from "@/lib/crypto/key-storage";
 import type { FileRecord, Message } from "@/types";
 
 const UploadBox = dynamic(
@@ -30,6 +33,67 @@ export function RoomClient({ roomCode }: RoomClientProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data, isLoading, refetch } = useRoom(roomCode);
+
+  const [keyString, setKeyString] = useState<string | null>(null);
+  const [encryptionKey, setEncryptionKey] = useState<CryptoKey | null>(null);
+  const [keyReady, setKeyReady] = useState(false);
+
+  const applyKeyString = useCallback(
+    async (candidate: string) => {
+      try {
+        const imported = await importRoomKey(candidate);
+        saveRoomKey(roomCode, candidate);
+        setKeyString(candidate);
+        setEncryptionKey(imported);
+        if (typeof window !== "undefined") {
+          const desiredHash = `#key=${encodeURIComponent(candidate)}`;
+          if (window.location.hash !== desiredHash) {
+            window.history.replaceState(
+              null,
+              "",
+              `${window.location.pathname}${window.location.search}${desiredHash}`
+            );
+          }
+        }
+      } catch {
+        setKeyString(null);
+        setEncryptionKey(null);
+        toast.error("Invalid decryption key");
+      } finally {
+        setKeyReady(true);
+      }
+    },
+    [roomCode]
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    async function hydrateKey() {
+      const initial = loadRoomKey(roomCode);
+      if (!active) return;
+      if (initial) {
+        await applyKeyString(initial);
+      } else {
+        setKeyReady(true);
+      }
+    }
+
+    void hydrateKey();
+
+    function handleHashChange() {
+      const fromHash = extractKeyFromInput(window.location.hash);
+      if (fromHash) {
+        void applyKeyString(fromHash);
+      }
+    }
+
+    window.addEventListener("hashchange", handleHashChange);
+    return () => {
+      active = false;
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [roomCode, applyKeyString]);
 
   const invalidateRoom = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["room", roomCode] });
@@ -162,7 +226,7 @@ export function RoomClient({ roomCode }: RoomClientProps) {
     [queryClient, roomCode, refetch]
   );
 
-  if (isLoading) {
+  if (isLoading || !keyReady) {
     return (
       <div className="space-y-8">
         <Skeleton className="h-24 w-full" />
@@ -178,40 +242,58 @@ export function RoomClient({ roomCode }: RoomClientProps) {
     <div className="space-y-10">
       <RoomHeader
         roomCode={roomCode}
+        keyString={keyString}
         presence={presence}
         connected={connected}
       />
 
-      <section aria-labelledby="upload-heading">
-        <h2 id="upload-heading" className="mb-4 text-lg font-semibold">
-          Upload Files
-        </h2>
-        <UploadBox roomCode={roomCode} onUploadComplete={invalidateRoom} />
-      </section>
-
-      <section aria-labelledby="files-heading">
-        <h2 id="files-heading" className="mb-4 text-lg font-semibold">
-          Shared Files
-        </h2>
-        <FileList
-          files={data.files}
+      {!encryptionKey ? (
+        <KeyMissingCard
           roomCode={roomCode}
-          onFileExpire={handleFileExpire}
-          onFileDelete={invalidateRoom}
+          onUnlock={(unlockedKey) => {
+            void applyKeyString(unlockedKey);
+          }}
         />
-      </section>
+      ) : (
+        <>
+          <section aria-labelledby="upload-heading">
+            <h2 id="upload-heading" className="mb-4 text-lg font-semibold">
+              Upload Files
+            </h2>
+            <UploadBox
+              roomCode={roomCode}
+              encryptionKey={encryptionKey}
+              onUploadComplete={invalidateRoom}
+            />
+          </section>
 
-      <section aria-labelledby="text-heading">
-        <h2 id="text-heading" className="mb-4 text-lg font-semibold">
-          Shared Text
-        </h2>
-        <TextShare
-          roomCode={roomCode}
-          messages={data.messages}
-          onMessageAdded={invalidateRoom}
-          onMessageExpire={handleMessageExpire}
-        />
-      </section>
+          <section aria-labelledby="files-heading">
+            <h2 id="files-heading" className="mb-4 text-lg font-semibold">
+              Shared Files
+            </h2>
+            <FileList
+              files={data.files}
+              roomCode={roomCode}
+              encryptionKey={encryptionKey}
+              onFileExpire={handleFileExpire}
+              onFileDelete={invalidateRoom}
+            />
+          </section>
+
+          <section aria-labelledby="text-heading">
+            <h2 id="text-heading" className="mb-4 text-lg font-semibold">
+              Shared Text
+            </h2>
+            <TextShare
+              roomCode={roomCode}
+              encryptionKey={encryptionKey}
+              messages={data.messages}
+              onMessageAdded={invalidateRoom}
+              onMessageExpire={handleMessageExpire}
+            />
+          </section>
+        </>
+      )}
     </div>
   );
 }

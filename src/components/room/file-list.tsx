@@ -7,6 +7,7 @@ import type { FileRecord } from "@/types";
 interface FileListProps {
   files: FileRecord[];
   roomCode: string;
+  encryptionKey: CryptoKey;
   loading?: boolean;
   onFileExpire?: (fileId: string) => void;
   onFileDelete?: () => void;
@@ -15,6 +16,7 @@ interface FileListProps {
 export function FileList({
   files,
   roomCode,
+  encryptionKey,
   loading,
   onFileExpire,
   onFileDelete,
@@ -44,6 +46,7 @@ export function FileList({
           key={file.id}
           file={file}
           roomCode={roomCode}
+          encryptionKey={encryptionKey}
           onExpire={() => onFileExpire?.(file.id)}
           onDelete={onFileDelete}
         />

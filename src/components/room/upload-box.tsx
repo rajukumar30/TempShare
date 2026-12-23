@@ -3,11 +3,7 @@
 import { useCallback, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { Lock, RotateCcw, Upload, X } from "lucide-react";
-import {
-  ALLOWED_MIME_TYPES,
-  ENCRYPTED_STORAGE_MIME,
-  MAX_FILE_SIZE,
-} from "@/constants";
+import { ENCRYPTED_STORAGE_MIME, MAX_FILE_SIZE } from "@/constants";
 import { Button } from "@/components/ui/button";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { toast } from "@/components/ui/sonner";
@@ -201,18 +197,6 @@ export function UploadBox({
           continue;
         }
 
-        const mimeType = file.type || "application/octet-stream";
-        if (
-          !ALLOWED_MIME_TYPES.includes(
-            mimeType as (typeof ALLOWED_MIME_TYPES)[number]
-          )
-        ) {
-          toast.error("Unsupported file type", {
-            description: file.name,
-          });
-          continue;
-        }
-
         const item: UploadItem = {
           id: crypto.randomUUID(),
           file,
@@ -267,7 +251,7 @@ export function UploadBox({
         </p>
         <p className="mt-1 flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground">
           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-          Encrypted locally with AES-256-GCM before upload · up to 200 MB each
+          All file types · Encrypted locally with AES-256-GCM · up to 200 MB each
         </p>
       </div>
 

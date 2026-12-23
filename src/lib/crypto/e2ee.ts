@@ -102,6 +102,39 @@ export async function importRoomKey(keyString: string): Promise<CryptoKey> {
   );
 }
 
+/**
+ * Derive a deterministic AES-256-GCM key directly from a room code so anyone
+ * who enters the 6-character room code can immediately encrypt/decrypt files
+ * without sharing a separate #key=... link.
+ *
+ * Security note: this keeps stored blobs and metadata encrypted as opaque
+ * ciphertext, but is NOT zero-knowledge against the server or anyone who
+ * knows or guesses the 6-character room code.
+ */
+export async function deriveKeyFromRoomCode(roomCode: string): Promise<CryptoKey> {
+  const normalized = roomCode.trim().toUpperCase();
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    toArrayBuffer(textEncoder.encode(`tempshare:v1:${normalized}`)),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+
+  return crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: toArrayBuffer(textEncoder.encode(`tempshare-salt:v1:${normalized}`)),
+      iterations: 100_000,
+      hash: "SHA-256",
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
 /** Extract a room key from either a raw base64url key or a full share URL containing #key=... */
 export function extractKeyFromInput(input: string): string | null {
   const trimmed = input.trim();

@@ -1,11 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import {
-  ALLOWED_MIME_TYPES,
-  ENCRYPTED_STORAGE_MIME,
-  MAX_FILE_SIZE,
-} from "@/constants";
+import { ENCRYPTED_STORAGE_MIME, MAX_FILE_SIZE } from "@/constants";
 import { encryptFile, encryptFileMetadata } from "@/lib/crypto/e2ee";
 import { toast } from "@/components/ui/sonner";
 
@@ -119,15 +115,6 @@ export function useUpload(
       for (const file of files) {
         if (file.size > MAX_FILE_SIZE) {
           toast.error("File too large", { description: file.name });
-          continue;
-        }
-        const mimeType = file.type || "application/octet-stream";
-        if (
-          !ALLOWED_MIME_TYPES.includes(
-            mimeType as (typeof ALLOWED_MIME_TYPES)[number]
-          )
-        ) {
-          toast.error("Unsupported file type", { description: file.name });
           continue;
         }
         void uploadFile(file);
